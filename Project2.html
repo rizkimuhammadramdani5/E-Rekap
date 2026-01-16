@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Rekap Absensi Pegawai</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+body {
+  font-family: Arial, sans-serif;
+  background: #f4f6f8;
+  margin: 0;
+  padding: 20px;
+}
+
+.container {
+  background: #fff;
+  padding: 20px;
+  border-radius: 6px;
+}
+
+h2 {
+  margin-top: 0;
+  text-align: center;
+}
+
+.controls {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 15px;
+  flex-wrap: wrap;
+}
+
+select,
+input[type="text"],
+button {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+
+button {
+  cursor: pointer;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+th, td {
+  border: 1px solid #ccc;
+  padding: 8px;
+  font-size: 13px;
+}
+
+th {
+  background: #f0f0f0;
+}
+
+.summary {
+  margin-top: 15px;
+  font-size: 14px;
+}
+
+/* TANDA TANGAN */
+.ttd {
+  margin-top: 60px;
+  width: 300px;
+  text-align: center;
+  display: none;
+}
+
+/* SUMBER DOKUMEN */
+.sumber {
+  display: none;
+}
+
+/* MODE CETAK */
+@media print {
+  body {
+    background: #fff;
+    padding: 0;
+  }
+
+  .controls {
+    display: none;
+  }
+
+  .container {
+    border: none;
+    padding: 0;
+  }
+
+  .ttd {
+    display: block;
+    margin-left: auto;
+  }
+
+  .sumber {
+    display: block;
+    position: fixed;
+    bottom: 15px;
+    left: 20px;
+    font-size: 11px;
+    color: #999;
+    font-style: italic;
+    opacity: 0.6;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h2>LAPORAN REKAP ABSENSI PEGAWAI</h2>
+  <div id="periode"></div>
+
+  <div class="controls">
+    <select id="monthFilter"></select>
+    <input type="text" id="nameFilter" placeholder="Filter Nama Pegawai">
+    <button onclick="printPDF()">Print PDF</button>
+  </div>
+
+  <table>
+    <thead>
+      <tr>
+        <th>Tanggal</th>
+        <th>Nama</th>
+        <th>Jam Masuk</th>
+        <th>Jam Pulang</th>
+        <th>Keterangan</th>
+        <th>Izin / Sakit</th>
+      </tr>
+    </thead>
+    <tbody id="tableBody"></tbody>
+  </table>
+
+  <div class="summary" id="summary"></div>
+
+  <!-- TANDA TANGAN -->
+  <div class="ttd">
+    <p>
+      Mengetahui,<br>
+      Kepala Sekolah SDN 119 Cijagra
+    </p>
+
+    <br><br><br>
+
+    <p>
+      <strong>IDA WARDATIN, S. Pd.</strong><br>
+      NIP. 19710412200812005
+    </p>
+  </div>
+</div>
+
+<!-- SUMBER DOKUMEN -->
+<div class="sumber">
+  Sumber Kepegawaian Sekolah Dasar Negeri 119 Cijagra
+</div>
+
+<script>
+/* ===============================
+   KONFIGURASI
+================================ */
+const SHEET_API_URL = 'https://script.google.com/macros/s/AKfycbz68z-YcP4Xm89yKRI6R9EKUeM3V1IKMvQ01En3Xhad3HJJ98IwtaHUsUMgmnaW0n62/exec';
+
+/* ===============================
+   NAMA BULAN
+================================ */
+function getNamaBulanIndonesia(bulan) {
+  const namaBulan = [
+    'JANUARI', 'FEBRUARI', 'MARET', 'APRIL',
+    'MEI', 'JUNI', 'JULI', 'AGUSTUS',
+    'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
+  ];
+  return namaBulan[bulan];
+}
+
+/* ===============================
+   DATA
+================================ */
+let allData = [];
+let filteredData = [];
+
+/* ===============================
+   LOAD DATA
+================================ */
+async function loadSpreadsheetData() {
+  const res = await fetch(SHEET_API_URL);
+  const data = await res.json();
+
+  allData = data.map(d => ({
+    ...d,
+    tanggal: new Date(d.tanggal)
+  }));
+
+  populateMonthFilter();
+  renderTable();
+
+  document
+    .getElementById('nameFilter')
+    .addEventListener('input', renderTable);
+}
+
+/* ===============================
+   FILTER BULAN
+================================ */
+function populateMonthFilter() {
+  const select = document.getElementById('monthFilter');
+  select.innerHTML = '';
+
+  const months = [...new Set(allData.map(d =>
+    `${d.tanggal.getFullYear()}-${String(d.tanggal.getMonth() + 1).padStart(2, '0')}`
+  ))];
+
+  months.forEach(m => {
+    const opt = document.createElement('option');
+    opt.value = m;
+
+    const [th, bl] = m.split('-');
+    opt.textContent = `${getNamaBulanIndonesia(parseInt(bl) - 1)} ${th}`;
+
+    select.appendChild(opt);
+  });
+
+  select.onchange = renderTable;
+}
+
+/* ===============================
+   RENDER TABEL + REKAP
+================================ */
+function renderTable() {
+  const tbody = document.getElementById('tableBody');
+  const summary = document.getElementById('summary');
+  const periode = document.getElementById('periode');
+
+  tbody.innerHTML = '';
+
+  const month = document.getElementById('monthFilter').value;
+  const nameKeyword = document
+    .getElementById('nameFilter')
+    .value
+    .toLowerCase();
+
+  filteredData = allData.filter(d => {
+    const m = `${d.tanggal.getFullYear()}-${String(d.tanggal.getMonth() + 1).padStart(2, '0')}`;
+    const nama = d.nama_ptk.toLowerCase();
+    return m === month && nama.includes(nameKeyword);
+  });
+
+  let hadir = 0;
+  let izin = 0;
+
+  filteredData.forEach(d => {
+    if (d.izin_sakit) izin++;
+    else hadir++;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${d.tanggal.toLocaleDateString('id-ID')}</td>
+      <td>${d.nama_ptk}</td>
+      <td>${d.masuk || ''}</td>
+      <td>${d.pulang || ''}</td>
+      <td>${d.keterangan || ''}</td>
+      <td>${d.izin_sakit || ''}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+
+  const [tahun, bulan] = month.split('-');
+  periode.innerHTML = `
+    <strong>Periode:</strong>
+    ${getNamaBulanIndonesia(parseInt(bulan) - 1)} ${tahun}
+  `;
+
+  summary.innerHTML = `
+    <strong>Rekap:</strong>
+    Hadir: ${hadir} |
+    Izin/Sakit: ${izin}
+  `;
+}
+
+/* ===============================
+   PRINT
+================================ */
+function printPDF() {
+  window.print();
+}
+
+/* ===============================
+   INIT
+================================ */
+loadSpreadsheetData();
+</script>
+
+</body>
+</html>
